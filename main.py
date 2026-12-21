@@ -1,7 +1,7 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-
+from app.CORE.database import db,create_indexes,client
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -11,22 +11,22 @@ from contextlib import asynccontextmanager
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from CORE.graph import g
 import os
+from mongo_test import router as mongo_router
+from app.ROUTES import auth
 
 @asynccontextmanager
+
 async def lifespan(app: FastAPI):
-    async with AsyncPostgresSaver.from_conn_string(
-        os.getenv("SUPABASE_DB_URL"),
-        pipeline=False
-         
-    ) as checkpointer:
 
-        checkpointer.conn.prepare_threshold = None
+    # Your existing MongoDB connection
+    app.state.db = db
 
-        await checkpointer.setup()
+    # Create indexes
+    await create_indexes(db)
 
-        app.state.graph = g.compile(checkpointer=checkpointer)
+    yield
 
-        yield
+    # Your existing MongoDB cleanup
 
 app = FastAPI(title="Biology Research Agent", lifespan=lifespan)
 
@@ -40,6 +40,8 @@ app.add_middleware(
 
 app.include_router(chat.router)
 app.include_router(upload.router)
+app.include_router(auth.router)
+app.include_router(mongo_router)
 
 # Mount static folder
 static_dir = os.path.join(os.path.dirname(__file__), "static")
@@ -50,4 +52,5 @@ app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 @app.get("/")
 async def read_index():
+    
     return FileResponse(os.path.join(static_dir, "index.html"))

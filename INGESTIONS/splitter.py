@@ -1,4 +1,6 @@
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_community.retrievers import BM25Retriever
+
 
 def split_text(documents):
     splitter=RecursiveCharacterTextSplitter(
@@ -7,4 +9,5 @@ def split_text(documents):
         )
         
     chunks=splitter.split_documents(documents)
+    
     return chunks

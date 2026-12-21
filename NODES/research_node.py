@@ -6,33 +6,113 @@ from CORE.schemas import EvidenceItem,EvidencePack,RouterDecision
 from dotenv import load_dotenv
 from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_groq import ChatGroq
-
+from langchain_openai import ChatOpenAI
+from langchain_core.documents import Document
+from NODES.RAG_NODES.re_ranker_node import rerank_docs
 load_dotenv()
 
-llm=ChatGroq(model="openai/gpt-oss-120b", temperature=0.0)
+llm=ChatOpenAI(model="gpt-6-luna", max_tokens=3000)
 
 
 
 from tavily import TavilyClient
 
-def tavily_search(query:str , max_results:int=3) -> dict:
+import os
+from tavily import TavilyClient
+from langchain_core.documents import Document
+
+
+import os
+from tavily import TavilyClient
+from langchain_core.documents import Document
+from CONFIG.jina_config import rerank_docs
+
+
+async def tavily_search(query: str, max_results: int = 5) -> dict:
+
     if not os.getenv("TAVILY_API_KEY"):
-        print("WARNING : TAVILY_API_KEY not found.")
+        print("WARNING: TAVILY_API_KEY not found.")
         return {"results": [], "images": []}
-    
+
     try:
         client = TavilyClient()
-        response = client.search(query, max_results=max_results, include_images=True)
+
+        # 1. Search articles
+        response = client.search(
+            query,
+            max_results=max_results,
+            include_images=True,
+            search_depth="advanced"
+        )
+
+        urls = [
+            result["url"]
+            for result in response.get("results", [])
+            if result.get("url")
+        ]
+
+        # 2. Extract article content
+        extracted = client.extract(
+            urls=urls,
+            query=query
+        )
+
+        # 3. Split extracted articles into paragraphs
+        raw_docs = []
+
+        for item in extracted.get("results", []):
+
+            content = item.get("raw_content", "")
+
+            paragraphs = [
+                p.strip()
+                for p in content.split("\n")
+                if 100 < len(p.strip()) < 2000
+            ]
+
+            for paragraph in paragraphs:
+
+                raw_docs.append(
+                    Document(
+                        page_content=paragraph,
+                        metadata={
+                            "url": item.get("url", ""),
+                            "source": "Tavily"
+                        }
+                    )
+                )
+
+        if not raw_docs:
+            return {
+                "results": [],
+                "images": response.get("images", [])
+            }
+
+        # 4. Rerank paragraphs using Jina
+        top_docs = await rerank_docs(
+            question=query,
+            docs=raw_docs,
+            top_n=10
+        )
+
+        # 5. Convert top paragraphs into results
+        top_results = [
+            {
+                "url": doc.metadata.get("url", ""),
+                "content": doc.page_content,
+                "score": doc.metadata.get("rerank_score", 0)
+            }
+            for doc in top_docs
+        ]
+
         return {
-            "results": response.get("results", []),
+            "results": top_results,
             "images": response.get("images", [])
         }
+
     except Exception as e:
         print(f"Search API Error: {e}")
         return {"results": [], "images": []}
-
-
 
 
 RESEARCH_SYSTEM = """You are an expert Data Extraction and Fact-Verification Agent for a Biology AI.

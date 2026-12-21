@@ -43,7 +43,7 @@ class EvidencePack(BaseModel):
 
 
 class RetrievalEvaluation(BaseModel):
-    retrieval_quality: Literal["good", "partial", "poor"]
+    retrieval_quality: Literal["Good","Poor"]
     reason: str
 
 class RefinementDecision(BaseModel):
@@ -76,9 +76,21 @@ class GlobalImagePlan(BaseModel):
     images: List[ImageSpec] = Field(default_factory=list)
 
 
+class QueryPlan(BaseModel):
+    sub_queries: List[str]
 
 
-    
+class SelfRAGEvaluation(BaseModel):
+    quality: Literal["Good", "Poor"]
+
+    failure_type: Literal[
+        "irrelevant",
+        "incomplete",
+        "unsupported",
+        "insufficient_evidence"
+    ]
+
+    reason: str
     
 
 

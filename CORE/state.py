@@ -10,7 +10,10 @@ class State(TypedDict):
     # Router and research memory
     needs_research:Literal["direct_answer","web_search","local_database"]
     queries:list[str]
-    evidence:list[EvidenceItem]
+    sub_queries:list[str]
+    evidence: Annotated[list[EvidenceItem], operator.add]
+
+    reranked_docs: list[Document]
 
     # Planning memory
 
@@ -28,15 +31,18 @@ class State(TypedDict):
 
 
     # Refiner
-    refined_query: str
+    retrieval_quality: Literal["Good", "Poor"]
+    reason: str
 
-    good_docs: List[Document]
-    partial_docs: List[Document]
-    poor_docs: List[Document]
+    refined_query: str
     user_choice: str
     refinement_attempts: int
 
     
+    self_rag_quality: Literal["Good", "Poor"]
+    failure_type: str
+    self_rag_reason: str
+    srag_attempts: int
     
     # Final output
 

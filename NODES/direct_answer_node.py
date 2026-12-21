@@ -4,12 +4,10 @@ from CORE.state import State
 from CORE.schemas import EvidenceItem, EvidencePack, RouterDecision
 from dotenv import load_dotenv
 from langchain_core.messages import SystemMessage, HumanMessage
-from langchain_groq import ChatGroq
-
+from langchain_openai import ChatOpenAI
 load_dotenv()
 
-llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0.0)
-
+llm=ChatOpenAI(model="gpt-6-luna", max_tokens=3000)
 DIRECT_ANSWER_SYSTEM = """You are a concise biology expert. Answer the user's question directly based on your internal knowledge. Do not hallucinate; if you are unsure, respond that the information is not available."""
 
 async def direct_answer_node(state: State) -> dict:

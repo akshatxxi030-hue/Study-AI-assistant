@@ -7,12 +7,11 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.types import Send
 from CORE.state import State
-from langchain_groq import ChatGroq
+from langchain_openai import ChatOpenAI
 
 load_dotenv()
 
-llm=ChatGroq(model="openai/gpt-oss-120b", temperature=0.0)
-
+llm=ChatOpenAI(model="gpt-6-luna", max_tokens=3000)
 
 
 

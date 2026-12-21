@@ -5,13 +5,13 @@ from CORE.schemas import EvidenceItem,EvidencePack,RouterDecision,Plan,Task
 from dotenv import load_dotenv
 from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_groq import ChatGroq
+from langchain_openai import ChatOpenAI
 import time
 import random
 
 load_dotenv()
 
-llm=ChatGroq(model="openai/gpt-oss-120b", temperature=0.0)
+llm=ChatOpenAI(model="gpt-6-luna",max_tokens=3000)
 
 
 WORKER_SYSTEM = """You are an Expert Academic Writer for a Biology Study AI.

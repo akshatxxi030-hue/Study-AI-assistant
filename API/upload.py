@@ -3,7 +3,7 @@ import shutil
 import os
 from INGESTIONS.loader import pdf_loader
 from INGESTIONS.splitter import split_text
-from INGESTIONS.embeddings import get_embeddings
+from INGESTIONS.embeddings import generate_embeddings
 from INGESTIONS.vector_store import store_embeddings
 
 router = APIRouter()
