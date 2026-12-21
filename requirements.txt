@@ -26,3 +26,4 @@ bcrypt email-validator
 PyJWT[crypto]
 jwt
 pydantic[email]
+resend email-validator
