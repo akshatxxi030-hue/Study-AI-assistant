@@ -22,8 +22,12 @@ langchain-text-splitters
 psycopg[binary]
 pymongo
 passlib[bcrypt]
-bcrypt email-validator
-PyJWT[crypto]
-jwt
+bcrypt 
+email-validator
+PyJWT
+
 pydantic[email]
-resend email-validator
+resend 
+langgraph-checkpoint-mongodb
+pytest
+mongomock-motor

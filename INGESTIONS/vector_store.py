@@ -1,6 +1,5 @@
 
 import os
-import hashlib
 from dotenv import load_dotenv
 from pinecone import Pinecone
 from pinecone_text.sparse import BM25Encoder
@@ -8,9 +7,6 @@ from pinecone_text.sparse import BM25Encoder
 from INGESTIONS.embeddings import generate_embeddings, create_sparse_model
 
 load_dotenv()
-
-BM25_PARAMS_PATH = "bm25_params.json"
-
 
 def get_pinecone_index():
     pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
@@ -22,19 +18,21 @@ def get_pinecone_index():
     return pc.Index(index_name)
 
 
-def store_embeddings(chunks):
+def vector_ids(document_id: str, count: int) -> list:
+    # Every vector id starts with its document id, so one document can be deleted by id
+    return [f"{document_id}#{i}" for i in range(count)]
 
-    texts = [chunk.page_content for chunk in chunks if chunk.page_content.strip()]
 
-    if not texts:
-        return None
+def store_embeddings(chunks, user_id: str, document_id: str):
+    """Embed the chunks and upsert them into the user's Pinecone namespace.
+
+    Returns the BM25 parameters, which the caller saves in MongoDB.
+    """
+    texts = [chunk.page_content for chunk in chunks]
 
     # Fit BM25 on uploaded document chunks
     sparse_model = create_sparse_model()
     sparse_model.fit(texts)
-
-    # Save BM25 parameters for later retrieval
-    sparse_model.dump(BM25_PARAMS_PATH)
 
     # Generate dense and sparse embeddings
     dense_vectors, sparse_vectors = generate_embeddings(
@@ -43,31 +41,33 @@ def store_embeddings(chunks):
     )
 
     index = get_pinecone_index()
+    ids = vector_ids(document_id, len(chunks))
 
     vectors = []
 
-    non_empty_chunks = [
-        chunk for chunk in chunks if chunk.page_content.strip()
-    ]
-
-    for i, chunk in enumerate(non_empty_chunks):
-
-        chunk_id = hashlib.md5(
-            f"{chunk.metadata.get('source')}-{chunk.metadata.get('page')}-{i}".encode()
-        ).hexdigest()
-
+    for i, chunk in enumerate(chunks):
         vectors.append({
-            "id": chunk_id,
+            "id": ids[i],
             "values": dense_vectors[i],
             "sparse_values": sparse_vectors[i],
             "metadata": {
                 "text": chunk.page_content,
-                **chunk.metadata
+                **chunk.metadata,
+                "document_id": document_id
             }
         })
 
-    # Upload vectors to Pinecone
-    index.upsert(vectors=vectors)
+    # Upload in batches of 100 to stay under Pinecone's request size limit
+    for start in range(0, len(vectors), 100):
+        index.upsert(vectors=vectors[start:start + 100], namespace=user_id)
 
-    return index
+    return sparse_model.get_params()
 
+
+def delete_vectors(user_id: str, document_id: str, chunk_count: int):
+    """Delete one document's vectors. Only this user's namespace is touched."""
+    index = get_pinecone_index()
+    ids = vector_ids(document_id, chunk_count)
+
+    for start in range(0, len(ids), 1000):
+        index.delete(ids=ids[start:start + 1000], namespace=user_id)

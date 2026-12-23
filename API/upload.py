@@ -1,24 +1,17 @@
-from fastapi import APIRouter, UploadFile, File
-import shutil
-import os
-from INGESTIONS.loader import pdf_loader
-from INGESTIONS.splitter import split_text
-from INGESTIONS.embeddings import generate_embeddings
-from INGESTIONS.vector_store import store_embeddings
+from fastapi import APIRouter, UploadFile, File, Depends, Request
+from app.SCHEMAS.document_schemas import DocumentResponse
+from app.SERVICES.auth_service import get_current_user
+from app.SERVICES.document_service import upload_document
+from app.DEPENDENCIES.rate_limit import check_rate_limit
 
 router = APIRouter()
 
-@router.post("/upload-pdf")
-async def upload_pdf(file: UploadFile = File(...)):
-    temp_path = f"temp_{file.filename}"
-    with open(temp_path, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+@router.post("/upload-pdf", status_code=201)
+async def upload_pdf(request: Request, file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
+    db = request.app.state.db
+    await check_rate_limit(db, f"upload:{current_user['_id']}", 20, 3600)   # 20 uploads per hour
 
-    docs=pdf_loader(temp_path)
-    chunks=split_text(docs)
-    embeddings=get_embeddings()
-    store_embeddings(chunks)
+    document = await upload_document(current_user["_id"], file, db)
 
-    os.remove(temp_path)
-
-    return {"filename": file.filename, "status": "uploaded"}
+    # "filename" and "status" keep the current frontend working
+    return {"filename": document["filename"], "status": "uploaded", "document": DocumentResponse.model_validate(document)}

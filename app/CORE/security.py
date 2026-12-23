@@ -1,4 +1,7 @@
 import bcrypt
+import hashlib
+import hmac
+import secrets
 from datetime import datetime, timedelta, timezone
 from app.CORE.config import settings
 import jwt
@@ -69,3 +72,20 @@ def verify_access_token(token: str):
 
     except jwt.InvalidTokenError:
         return None
+
+def generate_otp() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def hash_otp(otp: str) -> str:
+    # Keyed hash: a leaked database alone is not enough to brute-force 6 digits
+    return hmac.new(
+        settings.JWT_SECRET_KEY.encode("utf-8"),
+        otp.encode("utf-8"),
+        hashlib.sha256
+    ).hexdigest()
+
+
+def hash_token(token: str) -> str:
+    # SHA-256 is enough here because refresh tokens are long and random
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

@@ -4,39 +4,46 @@ from langchain_core.documents import Document
 from pinecone_text.sparse import BM25Encoder
 
 from .embeddings import dense_model, create_sparse_model
-from .vector_store import BM25_PARAMS_PATH, get_pinecone_index
+from .vector_store import  get_pinecone_index
 
 
-async def retrieve_docs(question: str) -> list[Document]:
+async def retrieve_docs(
+    question: str,
+    user_id: str,
+    db
+) -> list[Document]:
 
-    # Connect to Pinecone
     index = get_pinecone_index()
 
-    # Generate dense query vector
+    # Dense query embedding
     dense_vector = dense_model.embed_query(question)
 
-    # Load fitted BM25 parameters
-    if not os.path.exists(BM25_PARAMS_PATH):
+    # Retrieve BM25 parameters from MongoDB
+    bm25_record = await db.bm25_models.find_one(
+        {"_id": user_id}
+    )
+
+    if not bm25_record:
         return []
 
-    sparse_model = create_sparse_model().load(BM25_PARAMS_PATH)
+    sparse_model = create_sparse_model()
+    sparse_model.set_params(bm25_record["params"])
 
-    # Generate sparse query vector
+    # Sparse query embedding
     sparse_vector = sparse_model.encode_queries([question])[0]
 
-    # Perform hybrid search
+    # Hybrid search
     results = index.query(
         vector=dense_vector,
         sparse_vector=sparse_vector,
         top_k=5,
-        include_metadata=True
+        include_metadata=True,
+        namespace=user_id
     )
 
-    # Convert results into LangChain Documents
     docs = []
 
     for match in results["matches"]:
-
         docs.append(
             Document(
                 page_content=match["metadata"]["text"],
