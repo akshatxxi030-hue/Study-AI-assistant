@@ -1,4 +1,5 @@
 import os
+import asyncio
 from typing import List
 from langchain_community.tools.tavily_search import TavilySearchResults
 from CORE.state import State
@@ -15,7 +16,7 @@ llm=ChatOpenAI(model="gpt-6-luna", max_tokens=3000)
 
 
 
-from tavily import TavilyClient
+from tavily import AsyncTavilyClient
 
 import os
 from tavily import TavilyClient
@@ -35,14 +36,14 @@ async def tavily_search(query: str, max_results: int = 5) -> dict:
         return {"results": [], "images": []}
 
     try:
-        client = TavilyClient()
+        client = AsyncTavilyClient()
 
         # 1. Search articles
-        response = client.search(
+        response = await client.search(
             query,
             max_results=max_results,
             include_images=True,
-            search_depth="advanced"
+            search_depth="basic"
         )
 
         urls = [
@@ -52,7 +53,7 @@ async def tavily_search(query: str, max_results: int = 5) -> dict:
         ]
 
         # 2. Extract article content
-        extracted = client.extract(
+        extracted =await client.extract(
             urls=urls,
             query=query
         )
@@ -135,8 +136,14 @@ async def research_node(state: State) -> dict:
     raw_results: List[dict] = []
     all_images: List[str] = []
 
-    for q in queries:
-        search_data = tavily_search(q, max_results=3)  # cut from 6 → 3 per query
+    results = await asyncio.gather(
+    *[
+        tavily_search(query, max_results=3)
+        for query in queries
+    ]
+)
+    for search_data in results:
+        
         raw_results.extend(search_data["results"])
         all_images.extend(search_data["images"])
 

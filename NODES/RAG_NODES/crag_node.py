@@ -1,10 +1,11 @@
-from INGESTIONS.retriever import retrieve_docs
+
 from dotenv import load_dotenv
 from CORE.state import State
 from CORE.schemas import EvidenceItem,RetrievalEvaluation,RefinementDecision
 from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.types import interrupt 
 from langchain_openai import ChatOpenAI
+from langchain_groq import ChatGroq
 load_dotenv()
 
 
@@ -31,13 +32,13 @@ Rules:
 - poor -> documents are mostly irrelevant or insufficient.
 """
 
-llm=ChatOpenAI(model="gpt-6-luna",max_tokens=3000)
+llm=ChatGroq(model="openai/gpt-oss-20b",max_tokens=3000,temperature=0)
 
 
 
 
 async def evaluator_node(state:State) -> dict:
-    evaluator_llm=llm.with_structured_output(RetrievalEvaluation)
+    evaluator_llm=llm.with_structured_output(RetrievalEvaluation,method="json_schema")
 
     
     retrieved_content = "\n\n".join(doc.page_content for doc in state["reranked_docs"])

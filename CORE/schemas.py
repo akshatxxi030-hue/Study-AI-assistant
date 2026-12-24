@@ -6,9 +6,8 @@ class Task(BaseModel):
     id:int
     title:str
     goal:str = Field(...,description="One sentence describing what the what the reader should understand")
-    bullets:List[str] = Field(min_length=3,max_length=8)
-    target_words:int =Field(...,description="Traget words(200-600)")
-    needs_research:bool=False
+    bullets:List[str] = Field(min_length=3,max_length=5)
+    target_words:int =Field(..., description="Target words (120-200)")
     needs_references:bool=False
 
 
@@ -17,7 +16,7 @@ class Plan(BaseModel):
     student:str
     tone:str
     constraints:List[str]=Field(default_factory=list)
-    tasks:list[Task]
+    tasks:list[Task]=Field(min_length=2, max_length=4)
 
 
 class EvidenceItem(BaseModel):
@@ -30,12 +29,24 @@ class EvidenceItem(BaseModel):
     needs_web_fallback: bool
     image_url:List[str]= Field(default_factory=list)
 
-
 class RouterDecision(BaseModel):
-    needs_research:Literal["direct_answer","web_search","local_database"]
-    reason:str
-    queries:list[str]=Field(default_factory=list)
-    max_results_per_query:int=Field(5)
+
+    needs_research: Literal[
+        "direct_answer",
+        "local_database",
+        "web_search"
+    ]
+
+    rag_complexity: Literal[
+        "simple",
+        "complex"
+    ]
+    chat_mode: Literal["general", "document"] = "general"
+
+    queries: list[str] = Field(default_factory=list)
+
+
+
 
 
 class EvidencePack(BaseModel):
@@ -72,6 +83,8 @@ class ImageSpec(BaseModel):
 
 
 class GlobalImagePlan(BaseModel):
+    
+    
     md_with_placeholders: str
     images: List[ImageSpec] = Field(default_factory=list)
 

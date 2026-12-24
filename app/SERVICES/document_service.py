@@ -10,7 +10,7 @@ from app.CORE.config import settings
 from app.MODELS.document import create_document_record
 from INGESTIONS.loader import pdf_loader
 from INGESTIONS.splitter import split_text
-from INGESTIONS.vector_store import store_embeddings,delete_vectors
+from INGESTIONS.vector_store import store_embeddings, delete_vectors
 
 
 def load_chunks(path: str, filename: str):
@@ -48,27 +48,20 @@ async def upload_document(user_id: str, file, db):
         # Save the chunk count first, so a half-finished upload can still be deleted cleanly
         chunk_count = len(chunks)
         await set_status(record["_id"], "processing", chunk_count, db)
-        bm25_params = await run_in_threadpool(store_embeddings, chunks, user_id, record["_id"])
-
-        await db.bm25_models.replace_one(
-            {"_id": user_id},
-            {"_id": user_id, "params": bm25_params},
-            upsert=True
-        )
+        await run_in_threadpool(store_embeddings, chunks, user_id, record["_id"])
         return await set_status(record["_id"], "ready", chunk_count, db)
 
-    
     except HTTPException:
         raise
+    
     except Exception:
-        import traceback; traceback.print_exc()   # <-- add only this line
+        import traceback; traceback.print_exc()
         await set_status(record["_id"], "failed", chunk_count, db)
         raise HTTPException(status_code=500, detail="Document processing failed")
     finally:
         os.remove(temp.name)
-    
 
-    
+
 async def set_status(document_id: str, status: str, chunk_count: int, db):
     return await db.documents.find_one_and_update(
         {"_id": document_id},
@@ -92,7 +85,16 @@ async def get_document(user_id: str, document_id: str, db):
     return document
 
 
-
+async def rename_document(user_id: str, document_id: str, filename: str, db):
+    # Only the display name changes, so nothing is re-embedded
+    document = await db.documents.find_one_and_update(
+        {"_id": document_id, "user_id": user_id},
+        {"$set": {"filename": filename, "updated_at": datetime.now(timezone.utc)}},
+        return_document=ReturnDocument.AFTER
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return document
 
 
 async def delete_document(user_id: str, document_id: str, db):
@@ -101,7 +103,3 @@ async def delete_document(user_id: str, document_id: str, db):
     # Pinecone first. If it fails, the record stays and the user can try again.
     await run_in_threadpool(delete_vectors, user_id, document_id, document["chunk_count"])
     await db.documents.delete_one({"_id": document_id, "user_id": user_id})
-
-    # No documents left, so the keyword (BM25) model is no longer needed
-    if await db.documents.count_documents({"user_id": user_id}) == 0:
-        await db.bm25_models.delete_one({"_id": user_id})

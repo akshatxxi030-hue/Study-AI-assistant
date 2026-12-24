@@ -3,7 +3,7 @@ from langchain_openai import ChatOpenAI
 from CORE.state import State
 from langchain_core.messages import SystemMessage, HumanMessage
 from CORE.schemas import QueryPlan
-
+from langchain_groq import ChatGroq
 load_dotenv()
 
 query_planner=""" Break the following complex question into 2-3 sub-questions:
@@ -14,10 +14,10 @@ Sub-questions:
  """
 
 
-llm=ChatOpenAI(model="gpt-6-luna", max_tokens=3000)
+llm=ChatGroq(model="openai/gpt-oss-20b",temperature=0)
 
 async def sub_query(state:State) -> dict:
-    query_llm= llm.with_structured_output(QueryPlan)
+    query_llm= llm.with_structured_output(QueryPlan,method="json_schema")
 
     out = await query_llm.ainvoke([
         SystemMessage(content=query_planner),

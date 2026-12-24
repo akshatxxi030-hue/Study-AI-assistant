@@ -8,10 +8,11 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 import time
 import random
+import json
 
 load_dotenv()
 
-llm=ChatOpenAI(model="gpt-6-luna",max_tokens=3000)
+llm=ChatOpenAI(model="gpt-6-luna",max_tokens=3000,reasoning_effort="none")
 
 
 WORKER_SYSTEM = """You are an Expert Academic Writer for a Biology Study AI.
@@ -34,37 +35,88 @@ Only return the Markdown text for your specific section. Do not write an introdu
 """
 
 
-async def worker_node(payload:dict) -> dict:
-    
+import json
+import time
+import logging
+
+
+logger = logging.getLogger(__name__)
+
+
+async def worker_node(payload: dict) -> dict:
+    start_time = time.perf_counter()
+
     task = Task(**payload["task"])
     plan = Plan(**payload["plan"])
-    evidence = [EvidenceItem(**e) for e in payload.get("evidence", [])]
-    
+    other_sections = payload.get("other_sections", [])
+
+    evidence = [
+        EvidenceItem(**e) if isinstance(e, dict) else e
+        for e in payload.get("evidence", [])
+    ]
+
+    # Pick up to 6 chunks matched to this task's keywords before falling back
+    keywords = {
+        w.lower()
+        for text in [task.title, task.goal, *task.bullets]
+        for w in text.split()
+        if len(w) > 4
+    }
+    scored = sorted(
+        evidence,
+        key=lambda e: sum(
+            1 for kw in keywords if kw in json.dumps(e.model_dump(exclude_none=True)).lower()
+        ),
+        reverse=True,
+    )
+    selected = scored[:6]
+
+    compact_evidence = json.dumps(
+        [e.model_dump(exclude_none=True) for e in selected],
+        ensure_ascii=False,
+    )
+
     bullets_text = "\n- " + "\n- ".join(task.bullets)
-    
-    section_response = await llm.ainvoke([
+    siblings_text = ", ".join(other_sections) if other_sections else "None"
+
+    messages = [
         SystemMessage(content=WORKER_SYSTEM),
         HumanMessage(
             content=(
-                f"Research Title: {plan.research_title}\n\n"
-                f"Tone:{plan.tone}\n"
+                f"Research Title: {plan.research_title}\n"
+                f"Tone: {plan.tone}\n"
                 f"Constraints: {plan.constraints}\n"
-                f"Your Specific Task: {task.title}\n"
+                f"Your Section ({task.id}): {task.title}\n"
                 f"Your Goal: {task.goal}\n"
                 f"Target Words: {task.target_words}\n"
-                f"Required Bullet Points to cover: {bullets_text}\n\n"
-                f"needs_research: {task.needs_research}\n"
-                f"Evidence to use:\n{[e.model_dump() for e in evidence][:15]}"
+                f"Required Bullet Points:{bullets_text}\n"
+                f"Other sections handled separately (do NOT re-define or repeat them): "
+                f"{siblings_text}\n"
+                
+                f"Evidence to use:\n{compact_evidence}\n\n"
+                "Cover only your assigned bullets using the evidence above. "
+                "Do not emit empty markdown image tags like ![]( )."
             )
-        )
-    ])
-    
+        ),
+    ]
+
+    llm_start = time.perf_counter()
+    section_response = await llm.ainvoke(messages)
+    llm_time = time.perf_counter() - llm_start
+
     content = section_response.content
     if isinstance(content, list):
-        content = content[0].get("text", "") if isinstance(content[0], dict) else str(content)
-    generated_md = content.strip()
-    
-    return {"sections": [(task.id, generated_md)]}
-    
+        content = "\n".join(
+            item.get("text", "") if isinstance(item, dict) else str(item)
+            for item in content
+        )
 
-    
+    generated_md = content.strip()
+    total_time = time.perf_counter() - start_time
+    logger.info(
+        "Worker %s completed | LLM: %.2fs | Total: %.2fs",
+        task.id,
+        llm_time,
+        total_time,
+    )
+    return {"sections": [(task.id, generated_md)]}
